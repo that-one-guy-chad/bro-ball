@@ -46,6 +46,9 @@ canvas.addEventListener("pointermove", (e) => {
   canvas.style.cursor = screen === "pads" ? (hoverPadTest(p.x, p.y) ? "pointer" : "") : CLICKABLE.includes(screen) && hoverHot(p.x, p.y) ? "pointer" : "";
 });
 window.addEventListener("keydown", () => unlockAudio());
+// iOS only lets audio start from touchend/click (not pointerdown), so unlock there as well
+window.addEventListener("touchend", () => unlockAudio(), { passive: true });
+window.addEventListener("click", () => unlockAudio());
 
 // ---------- front end and game state ----------
 

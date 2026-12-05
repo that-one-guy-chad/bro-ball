@@ -5,7 +5,33 @@ let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
 export let muted = false;
 
+/** iPhones route Web Audio through the ringer channel, so the silent switch mutes it (HTML media elements are exempt).
+ *  Safari 16.4+ lets us declare "playback" instead; older iOS flips to the playback channel while any <audio> element plays,
+ *  so a silent looping clip keeps the whole page audible. Both must start from a tap or key, which unlockAudio() is. */
+let silentEl: HTMLAudioElement | null = null;
+function playThroughSilentSwitch() {
+  try {
+    const as = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+    if (as) as.type = "playback";
+  } catch { /* unsupported */ }
+  if (!silentEl) {
+    // half a second of 16-bit mono silence, built in code so there is no file to ship
+    const rate = 8000, n = rate / 2, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+    const str = (o: number, s: string) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+    str(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); str(8, "WAVE"); str(12, "fmt "); v.setUint32(16, 16, true);
+    v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true);
+    v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, "data"); v.setUint32(40, n * 2, true);
+    const el = new Audio(URL.createObjectURL(new Blob([buf], { type: "audio/wav" })));
+    el.loop = true;
+    el.setAttribute("playsinline", "");
+    silentEl = el;
+  }
+  if (silentEl.paused) silentEl.play().catch(() => {});
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden && ctx) playThroughSilentSwitch(); });
+
 export function unlockAudio() {
+  playThroughSilentSwitch();
   if (ctx) { if (ctx.state === "suspended") ctx.resume().catch(() => {}); return; }
   try {
     ctx = new AudioContext();
