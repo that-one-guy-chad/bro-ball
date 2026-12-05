@@ -12,7 +12,7 @@ It ships with one friend group's roster, teams and court logo. Fork it and make 
 
 <img src="renders/home.png" alt="Home menu" width="32%"> <img src="renders/player-select.png" alt="Player select with four join cards" width="32%"> <img src="renders/edit-player-ratings.png" alt="Edit player screen on the ratings tab" width="32%">
 
-<img src="renders/team-shot-1-rick-naptime-vs-felsy-fluff.png" alt="2v2 matchup: Ricky Rick and Naptime vs Felsy and Fluff" width="49%"> <img src="renders/team-shot-2-hoss-gob-vs-tank-rocky.png" alt="2v2 matchup: Hoss and Gob vs Tank and Rocky" width="49%">
+<img src="renders/team-shot-1-rick-naptime-vs-felsy-fluff.png" alt="2v2 matchup: Ricky Rick and Naptime vs Felsy and Fluff" width="49%">
 
 Every dunk has its own animation. The Windmill and the Sky Glide:
 
