@@ -131,6 +131,10 @@ chance = (base × rating × deep × defense × moving × meter + fire) × clutch
 Green zone size: 6% of the meter + 1.2% per 3PT point + up to 9% for close shots (fades out by 24 ft) + 5% on fire.
 Dunks are separate: 94% unless blocked.
 
+## Credits
+
+Original music composed by [chadhinesmusic.com](https://chadhinesmusic.com).
+
 ## License
 
 MIT, see [LICENSE](LICENSE). The bundled center-court logo is a university trademark and is not covered by the license; replace it with your own if you publish a fork.
