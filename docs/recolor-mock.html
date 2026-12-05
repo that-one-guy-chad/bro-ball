@@ -1,0 +1,72 @@
+<!doctype html><meta charset=utf-8><title>Dunk Fest recolor mock</title>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel=stylesheet>
+<style>body{margin:0;background:#111;color:#ddd;font:14px system-ui;padding:20px}h2{margin:28px 0 6px}canvas{width:960px;max-width:100%;image-rendering:pixelated;display:block;border:1px solid #333}p{margin:0 0 8px;color:#999}.sw{display:inline-block;width:46px;height:20px;margin-right:4px;border:1px solid #555;vertical-align:middle}</style>
+<h1>Dunk Fest recolor: pick A, B or C</h1><p>Click a menu row to move the highlight. Pixel logo shape unchanged; only colors differ.</p><div id=root></div>
+<script>
+const GLYPHS = {
+  D: ["11110", "10001", "10001", "10001", "10001", "10001", "11110"],
+  U: ["10001", "10001", "10001", "10001", "10001", "10001", "01110"],
+  N: ["10001", "11001", "10101", "10101", "10011", "10001", "10001"],
+  K: ["10001", "10010", "10100", "11000", "10100", "10010", "10001"],
+  F: ["11111", "10000", "10000", "11110", "10000", "10000", "10000"],
+  E: ["11111", "10000", "10000", "11110", "10000", "10000", "11111"],
+  S: ["01111", "10000", "10000", "01110", "00001", "00001", "11110"],
+  T: ["11111", "00100", "00100", "00100", "00100", "00100", "00100"],
+};
+const LOGO_W=262,LOGO_H=46,S=4,SHEAR=.25,TEXT_X=52,TEXT_Y=7;
+function bake(P){const c=document.createElement("canvas");c.width=LOGO_W;c.height=LOGO_H;const g=c.getContext("2d"),W=LOGO_W,H=LOGO_H;
+const rect=(x,y,w,h,col)=>{g.fillStyle=col;g.fillRect(x,y,w,h)};const m=new Uint8Array(W*H);
+const set=(a,x,y)=>{if(x>=0&&y>=0&&x<W&&y<H)a[y*W+x]=1};let cx=TEXT_X;
+for(const ch of "DUNK FEST"){if(ch===" "){cx+=4*S;continue}const gl=GLYPHS[ch];
+for(let gy=0;gy<7;gy++)for(let gx=0;gx<5;gx++){if(gl[gy][gx]!=="1")continue;
+for(let oy=0;oy<S;oy++){const row=gy*S+oy,off=Math.round((7*S-1-row)*SHEAR);for(let ox=0;ox<S;ox++)set(m,cx+gx*S+ox+off,TEXT_Y+row)}}cx+=6*S}
+const paint=(a,fn,dx=0,dy=0)=>{for(let y=0;y<H;y++)for(let x=0;x<W;x++)if(a[y*W+x])rect(x+dx,y+dy,1,1,fn(x,y))};
+const o=new Uint8Array(W*H);for(let y=0;y<H;y++)for(let x=0;x<W;x++){if(!m[y*W+x])continue;for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++)set(o,x+dx,y+dy)}
+for(let i=4;i>=1;i--)paint(o,()=>P.shadow,i,i);paint(o,()=>P.outline);
+paint(m,(_x,y)=>{const t=(y-TEXT_Y)/(7*S);return P.fill[t<=.1?0:t<=.3?1:t<=.55?2:t<=.8?3:4]});
+for(const[x,y,w]of[[0,12,22],[6,21,16],[0,30,24],[4,38,16]])rect(x,y,w,1,P.lines);
+  // ball with fading trail
+  const ball = (bx, by, r, alpha) => {
+    g.globalAlpha = alpha;
+    for (let y = Math.floor(by - r - 1); y <= Math.ceil(by + r + 1); y++) for (let x = Math.floor(bx - r - 1); x <= Math.ceil(bx + r + 1); x++) {
+      const dx = x + 0.5 - bx, dy = y + 0.5 - by, d = Math.sqrt(dx * dx + dy * dy);
+      if (d > r) continue;
+      let col = "#ff8a1f";
+      if (dx * 0.6 + dy * 0.8 > r * 0.42) col = "#c4500d";
+      if (dx * -0.6 + dy * -0.8 > r * 0.62) col = "#ffc470";
+      const R = r * 1.25, off = r * 1.7;
+      const seam = Math.abs(dx) < 0.7 || Math.abs(dy) < 0.7
+        || Math.abs(Math.hypot(dx + off, dy) - R) < 0.7 || Math.abs(Math.hypot(dx - off, dy) - R) < 0.7;
+      if (seam || d > r - 1) col = "#2b1205";
+      rect(x, y, 1, 1, col);
+    }
+    g.globalAlpha = 1;
+  };
+  ball(10, 21, 9, 0.2); ball(15, 22, 11, 0.3); ball(20, 23, 14, 0.4);
+  ball(25, 24, 19, 1);
+return c}
+function text(g,s,x,y,col,size,al){g.font=size+"px 'Press Start 2P',monospace";g.textAlign=al||"left";g.fillStyle="#000a";g.fillText(s,x+1,y+1);g.fillStyle=col;g.fillText(s,x,y)}
+const ITEMS=["PLAY NOW","EDIT PLAYER","PRACTICE","CPU DEMO","SETTINGS","CONTROLLERS"];
+const OPTS=[
+{n:"A: Carolina Night",d:"Deep navy backdrop, white-to-Carolina gradient lettering. Closest to the current dark feel.",
+ bg:["#0a1730","#13294b"],stripe:"#ffffff0a",band:"#7bafd422",league:"#7bafd4",panel:"#0a1730cc",panelOff:"#2b4a73",txt:"#cfe3f2",selFill:"#7bafd433",selLine:"#ffffff",arrow:"#7bafd4",title:"#ffffff",
+ logo:{shadow:"#2b6cb0",outline:"#ffffff",fill:["#ffffff","#dcecf7","#7bafd4","#3a86c8","#13294b"],lines:"#7bafd4"},sw:["#0a1730","#13294b","#2b6cb0","#7bafd4","#ffffff"]},
+{n:"B: Ice Court",d:"Light mode: white and pale grey backdrop, navy lettering, Carolina shadow. Matches the white EHAUS jersey.",
+ bg:["#f4f8fb","#b9c4cd"],stripe:"#13294b0d",band:"#7bafd455",league:"#2b6cb0",panel:"#ffffffee",panelOff:"#a2aaad",txt:"#13294b",selFill:"#7bafd4",selLine:"#13294b",arrow:"#13294b",title:"#13294b",
+ logo:{shadow:"#7bafd4",outline:"#ffffff",fill:["#5f87b0","#2b6cb0","#1e4f8f","#13294b","#0a1730"],lines:"#13294b"},sw:["#f4f8fb","#b9c4cd","#7bafd4","#13294b","#ffffff"]},
+{n:"C: Steel & Chrome",d:"Charcoal-grey backdrop, chrome lettering with a Carolina-blue shadow and blue highlights. Moodier, arena feel.",
+ bg:["#161a22","#3a4150"],stripe:"#ffffff08",band:"#a2aaad22",league:"#a2aaad",panel:"#10131acc",panelOff:"#596173",txt:"#d7dce2",selFill:"#7bafd426",selLine:"#7bafd4",arrow:"#7bafd4",title:"#ffffff",
+ logo:{shadow:"#3a86c8",outline:"#13294b",fill:["#ffffff","#e6eaee","#a2aaad","#6b7480","#3a4150"],lines:"#7bafd4"},sw:["#161a22","#3a4150","#a2aaad","#7bafd4","#ffffff"]}];
+const root=document.getElementById("root");
+OPTS.forEach(O=>{const h=document.createElement("h2");h.textContent=O.n;root.append(h);
+const p=document.createElement("p");p.innerHTML=O.sw.map(c=>`<span class=sw style="background:${c}"></span>`).join("")+" "+O.d;root.append(p);
+const cv=document.createElement("canvas");cv.width=960;cv.height=540;root.append(cv);const g=cv.getContext("2d");let sel=0;const logo=bake(O.logo);
+function draw(){const bg=g.createLinearGradient(0,0,0,540);bg.addColorStop(0,O.bg[0]);bg.addColorStop(1,O.bg[1]);g.fillStyle=bg;g.fillRect(0,0,960,540);
+g.fillStyle=O.stripe;for(let i=0;i<12;i++)g.fillRect(0,60+i*40,960,18);g.fillStyle=O.band;g.fillRect(0,380,960,60);
+g.imageSmoothingEnabled=false;g.drawImage(logo,480-LOGO_W,22,LOGO_W*2,LOGO_H*2);
+text(g,"HINES FAM LEAGUE",480,134,O.league,16,"center");
+ITEMS.forEach((l,i)=>{const y=170+i*56,on=i===sel;g.fillStyle=O.panel;g.fillRect(250,y,460,46);if(on){g.fillStyle=O.selFill;g.fillRect(250,y,460,46)}
+g.strokeStyle=on?O.selLine:O.panelOff;g.lineWidth=3;g.strokeRect(251.5,y+1.5,457,43);text(g,l,480,y+29,on?O.title:O.txt,16,"center");if(on)text(g,">",268,y+30,O.arrow,16)})}
+cv.onclick=e=>{const r=cv.getBoundingClientRect(),y=(e.clientY-r.top)*540/r.height;const i=Math.floor((y-170)/56);if(i>=0&&i<6){sel=i;draw()}};
+draw();document.fonts.ready.then(draw)});
+</script>

@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dunk Fest Sound Mock</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; padding: 24px 16px 60px; background: #0b0918; color: #e8e6f5; font: 14px/1.4 ui-monospace, Menlo, monospace; }
+  main { max-width: 760px; margin: 0 auto; }
+  h1 { font-size: 20px; color: #ffd23f; margin: 0 0 4px; }
+  p.sub { margin: 0 0 18px; color: #8a86a8; }
+  .top { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; }
+  button, select { font: inherit; background: #1d1735; color: #fff; border: 2px solid #3a3550; border-radius: 4px; padding: 6px 10px; }
+  button { cursor: pointer; } button:hover { border-color: #ffd23f; }
+  button.go { background: #ffd23f; color: #0b0918; border-color: #ffd23f; font-weight: bold; }
+  .row { display: grid; grid-template-columns: 150px 1fr 70px; gap: 10px; align-items: center; padding: 8px 10px; border: 2px solid #221b3e; border-radius: 4px; margin-bottom: 6px; background: #120e26; }
+  .row.new { border-color: #4ef0c8; }
+  .row b { color: #fff; } .row small { display: block; color: #8a86a8; font-weight: normal; }
+  .row.new b::after { content: " NEW"; color: #4ef0c8; font-size: 11px; }
+  select { width: 100%; }
+  textarea { width: 100%; height: 170px; background: #120e26; color: #cfcbe8; border: 2px solid #3a3550; border-radius: 4px; padding: 8px; font: 12px/1.4 ui-monospace, Menlo, monospace; box-sizing: border-box; margin-top: 14px; }
+  .ok { color: #5dff8a; }
+</style>
+</head>
+<body>
+<main>
+  <h1>DUNK FEST SOUND MOCK</h1>
+  <p class="sub">Pick a variant for each action, press PLAY to hear it, then COPY ALL and paste the result back to Claude. Variant 1 is what the game plays now (new sounds have no "current").</p>
+  <div class="top">
+    <label>Volume <input id="vol" type="range" min="0" max="1" step="0.01" value="0.5"></label>
+    <button id="all">PLAY ALL (current picks)</button>
+    <button id="copy" class="go">COPY ALL</button>
+    <span id="msg" class="ok"></span>
+  </div>
+  <div id="rows"></div>
+  <textarea id="out" readonly placeholder="Your picks show up here"></textarea>
+</main>
+<script>
+let ctx, master;
+function boot() {
+  if (ctx) { if (ctx.state === "suspended") ctx.resume(); return; }
+  ctx = new (window.AudioContext || window.webkitAudioContext)();
+  master = ctx.createGain(); master.gain.value = +vol.value; master.connect(ctx.destination);
+}
+const vol = document.getElementById("vol");
+vol.addEventListener("input", () => { if (master) master.gain.value = +vol.value; });
+
+// ---- building blocks (same shape as the game's audio.ts helpers, plus a few extras) ----
+function tone(freq, dur, type = "sine", v = 0.3, slide = 0, delay = 0) {
+  const t = ctx.currentTime + delay, o = ctx.createOscillator(), g = ctx.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, t);
+  if (slide) o.frequency.linearRampToValueAtTime(Math.max(20, freq + slide), t + dur);
+  g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g).connect(master); o.start(t); o.stop(t + dur + 0.02);
+}
+let nbuf;
+function noise(dur, v = 0.3, f = 1000, q = 1, type = "bandpass", sweepTo = 0, delay = 0) {
+  if (!nbuf) { nbuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate); const d = nbuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+  const t = ctx.currentTime + delay, s = ctx.createBufferSource(), fl = ctx.createBiquadFilter(), g = ctx.createGain();
+  s.buffer = nbuf; s.loop = true; fl.type = type; fl.frequency.setValueAtTime(f, t); fl.Q.value = q;
+  if (sweepTo) fl.frequency.exponentialRampToValueAtTime(sweepTo, t + dur);
+  g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  s.connect(fl).connect(g).connect(master); s.start(t, Math.random()); s.stop(t + dur + 0.02);
+}
+// metallic clang: a handful of inharmonic partials with a fast decay
+function clang(base, ratios, dur, v, delay = 0) {
+  ratios.forEach((r, i) => tone(base * r, dur * (1 - i * 0.12), i % 2 ? "triangle" : "sine", v / (1 + i * 0.7), 0, delay));
+}
+// grunt: a pitched voice buzz through a vowel-ish filter
+function grunt(f0, dur, v, vowel = 700, delay = 0) {
+  const t = ctx.currentTime + delay, o = ctx.createOscillator(), fl = ctx.createBiquadFilter(), g = ctx.createGain();
+  o.type = "sawtooth"; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f0 * 0.6, t + dur);
+  fl.type = "bandpass"; fl.frequency.value = vowel; fl.Q.value = 2.5;
+  g.gain.setValueAtTime(0.001, t); g.gain.exponentialRampToValueAtTime(v, t + 0.02); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(fl).connect(g).connect(master); o.start(t); o.stop(t + dur + 0.02);
+}
+const later = (ms, fn) => setTimeout(fn, ms);
+
+// ---- the sounds: each action has variants; [0] is the game's current sound where one exists ----
+const ACTIONS = [
+  { id: "miss", label: "Miss (shot / dunk)", note: "clang off the rim or iron", isNew: true, variants: [
+    ["Rim clang (bright)", () => { clang(520, [1, 2.76, 5.4, 8.9], 0.5, 0.3); noise(0.04, 0.3, 4000, 1, "highpass"); }],
+    ["Iron bong (low)", () => { clang(240, [1, 2.32, 4.25, 6.63], 0.8, 0.35); noise(0.05, 0.25, 2500, 1, "highpass"); }],
+    ["Double clang", () => { clang(480, [1, 2.76, 5.4], 0.35, 0.3); later(110, () => clang(400, [1, 2.76, 5.4], 0.4, 0.22)); }],
+    ["Backboard thunk + ring", () => { tone(120, 0.12, "sine", 0.5, -50); noise(0.1, 0.35, 900, 0.8); clang(600, [1, 3.1, 5.9], 0.6, 0.18, 0.03); }],
+    ["Tin pan", () => { clang(880, [1, 1.58, 2.9, 4.4], 0.4, 0.28); noise(0.03, 0.3, 6000, 1, "highpass"); }],
+    ["Rim rattle", () => { for (let i = 0; i < 4; i++) later(i * 70, () => clang(560 + i * 40, [1, 2.76, 5.4], 0.28 - i * 0.04, 0.26 - i * 0.04)); }],
+  ]},
+  { id: "shove", label: "Shove", note: "impact + grunt", isNew: true, variants: [
+    ["Thud + grunt", () => { tone(90, 0.15, "sine", 0.5, -40); noise(0.1, 0.35, 500, 0.8); grunt(140, 0.22, 0.28, 650, 0.02); }],
+    ["Heavy slam", () => { tone(70, 0.22, "sine", 0.65, -30); noise(0.18, 0.45, 350, 0.7, "lowpass"); grunt(110, 0.3, 0.3, 550, 0.03); }],
+    ["Quick smack + hnh", () => { noise(0.05, 0.5, 1800, 1); tone(110, 0.08, "sine", 0.4, -50); grunt(190, 0.12, 0.3, 800, 0.03); }],
+    ["Body slam (no voice)", () => { tone(80, 0.2, "sine", 0.6, -35); noise(0.15, 0.4, 700, 0.6); noise(0.08, 0.25, 2500, 1, "highpass", 0, 0.02); }],
+    ["Old shove (current)", () => noise(0.15, 0.4, 400, 0.8)],
+    ["Big OOF", () => { grunt(120, 0.35, 0.38, 500); tone(75, 0.18, "sine", 0.55, -30, 0.02); noise(0.12, 0.35, 450, 0.7, "bandpass", 0, 0.02); }],
+  ]},
+  { id: "block", label: "Block (made)", note: "thwack", isNew: true, variants: [
+    ["Thwack (palm slap)", () => { noise(0.07, 0.65, 2200, 1.2); tone(180, 0.1, "square", 0.3, -100); }],
+    ["Sharp crack", () => { noise(0.04, 0.7, 3500, 1.5); tone(300, 0.07, "square", 0.25, -200); }],
+    ["Meaty smack", () => { noise(0.1, 0.6, 1400, 0.9); tone(130, 0.14, "sine", 0.5, -60); }],
+    ["Thwack + ball pop", () => { noise(0.06, 0.6, 2400, 1.2); tone(200, 0.08, "square", 0.3, -120); later(60, () => tone(420, 0.06, "triangle", 0.25, -150)); }],
+    ["Old block (current)", () => { tone(200, 0.12, "square", 0.3, -120); noise(0.12, 0.35, 1500); }],
+    ["Rejected! (slap + whistle-drop)", () => { noise(0.07, 0.65, 2000, 1.2); tone(900, 0.2, "triangle", 0.18, -700, 0.03); }],
+  ]},
+  { id: "steal", label: "Steal", note: "whoosh", isNew: true, variants: [
+    ["Whoosh (up-sweep)", () => noise(0.3, 0.4, 600, 1.2, "bandpass", 3500)],
+    ["Whoosh (down-sweep)", () => noise(0.3, 0.4, 3500, 1.2, "bandpass", 500)],
+    ["Swipe + snatch", () => { noise(0.18, 0.35, 700, 1.4, "bandpass", 3000); later(150, () => { noise(0.04, 0.4, 2500, 1); tone(300, 0.05, "triangle", 0.2); }); }],
+    ["Air rip (airy)", () => noise(0.35, 0.45, 1500, 0.5, "highpass", 5000)],
+    ["Old steal (current)", () => tone(880, 0.09, "square", 0.18, 400)],
+    ["Zip", () => { noise(0.14, 0.4, 900, 2, "bandpass", 5000); tone(500, 0.12, "sine", 0.1, 900); }],
+  ]},
+  { id: "bounce", label: "Ball bounce", note: "ball hitting floor / rim area", variants: [
+    ["Current", () => tone(140, 0.08, "sine", 0.4, -60)],
+    ["Deeper", () => { tone(100, 0.12, "sine", 0.5, -40); noise(0.03, 0.15, 800, 1); }],
+    ["Slappy", () => { tone(160, 0.07, "sine", 0.4, -70); noise(0.04, 0.25, 2200, 1); }],
+  ]},
+  { id: "dribble", label: "Dribble", note: "louder than before is baked in", variants: [
+    ["Current (x1.4 louder)", () => { const v = 0.19 * 1.4; tone(110, 0.07, "sine", v, -40); noise(0.035, v * 0.6, 1800, 1.2); }],
+    ["Punchier", () => { tone(130, 0.06, "sine", 0.4, -60); noise(0.03, 0.25, 2400, 1.2); }],
+    ["Dull thump", () => tone(95, 0.09, "sine", 0.45, -30)],
+  ]},
+  { id: "swish", label: "Swish", note: "made shot through the net", variants: [
+    ["Current", () => noise(0.25, 0.35, 5000, 2)],
+    ["Longer", () => noise(0.4, 0.3, 4500, 1.5, "bandpass", 2500)],
+    ["Crisp", () => { noise(0.18, 0.4, 6000, 2.5); tone(1400, 0.05, "sine", 0.08, -400); }],
+  ]},
+  { id: "rim", label: "Rim hit", note: "rim ding on a rattle-in or bounce", variants: [
+    ["Current", () => { tone(620, 0.12, "triangle", 0.25); tone(930, 0.1, "triangle", 0.12); }],
+    ["Duller", () => { tone(420, 0.14, "triangle", 0.28); tone(640, 0.1, "triangle", 0.12); }],
+    ["Ringing", () => clang(560, [1, 2.76, 5.4], 0.45, 0.22)],
+  ]},
+  { id: "dunk", label: "Dunk", note: "slam", variants: [
+    ["Current", () => { tone(90, 0.35, "sine", 0.6, -50); noise(0.4, 0.5, 900, 0.7); }],
+    ["Bigger boom", () => { tone(65, 0.5, "sine", 0.7, -30); noise(0.5, 0.5, 700, 0.6, "lowpass"); clang(300, [1, 2.76], 0.5, 0.15, 0.04); }],
+    ["Rim shake", () => { tone(90, 0.3, "sine", 0.6, -50); noise(0.25, 0.4, 900, 0.7); later(120, () => clang(460, [1, 2.76, 5.4], 0.5, 0.2)); }],
+  ]},
+  { id: "pass", label: "Pass", note: "", variants: [
+    ["Current", () => tone(500, 0.05, "triangle", 0.12)],
+    ["Chest-pass pop", () => { tone(260, 0.06, "sine", 0.3, -80); noise(0.04, 0.2, 1800, 1); }],
+    ["Soft whip", () => noise(0.1, 0.25, 1200, 1, "bandpass", 2500)],
+  ]},
+  { id: "buzzer", label: "Buzzer", note: "end of quarter / shot clock", variants: [
+    ["Current", () => { tone(160, 0.9, "sawtooth", 0.25); tone(163, 0.9, "square", 0.15); }],
+    ["Arena horn", () => { tone(110, 1, "sawtooth", 0.28); tone(165, 1, "sawtooth", 0.18); tone(112, 1, "square", 0.12); }],
+    ["Short blast", () => { tone(180, 0.5, "sawtooth", 0.28); tone(183, 0.5, "square", 0.15); }],
+  ]},
+  { id: "fire", label: "On fire", note: "", variants: [
+    ["Current", () => { noise(0.8, 0.3, 600, 0.5); tone(300, 0.6, "sawtooth", 0.12, 500); }],
+    ["Roar", () => { noise(1, 0.35, 500, 0.5, "bandpass", 1500); tone(200, 0.8, "sawtooth", 0.1, 400); }],
+    ["Ignite", () => { noise(0.3, 0.4, 3000, 0.8, "highpass"); tone(150, 0.5, "sawtooth", 0.14, 700); }],
+  ]},
+  { id: "green", label: "Green release", note: "perfect meter release ding", variants: [
+    ["Current", () => { tone(988, 0.08, "square", 0.15); later(70, () => tone(1319, 0.12, "square", 0.15)); }],
+    ["Bell", () => { tone(1319, 0.3, "sine", 0.2); tone(1976, 0.25, "sine", 0.08); }],
+    ["Coin", () => { tone(988, 0.07, "square", 0.14); later(60, () => tone(1319, 0.2, "square", 0.14)); }],
+  ]},
+  { id: "menu", label: "Menu tick", note: "", variants: [
+    ["Current", () => tone(660, 0.06, "square", 0.15)],
+    ["Softer", () => tone(560, 0.05, "triangle", 0.2)],
+    ["Blip", () => tone(900, 0.04, "square", 0.12, 200)],
+  ]},
+  { id: "start", label: "Game start", note: "", variants: [
+    ["Current", () => { tone(523, 0.1); later(100, () => tone(659, 0.1)); later(200, () => tone(784, 0.2)); }],
+    ["Fanfare", () => { [523, 659, 784, 1047].forEach((f, i) => later(i * 90, () => tone(f, 0.18, "square", 0.18))); }],
+  ]},
+];
+
+const rows = document.getElementById("rows"), out = document.getElementById("out"), msg = document.getElementById("msg");
+const sel = {};
+for (const a of ACTIONS) {
+  const row = document.createElement("div"); row.className = "row" + (a.isNew ? " new" : "");
+  const lab = document.createElement("div"); lab.innerHTML = `<b>${a.label}</b><small>${a.note}</small>`;
+  const s = document.createElement("select");
+  a.variants.forEach((v, i) => s.add(new Option(`${i + 1}. ${v[0]}`, i)));
+  const b = document.createElement("button"); b.textContent = "PLAY";
+  const play = () => { boot(); a.variants[+s.value][1](); };
+  b.onclick = play;
+  s.addEventListener("change", () => { play(); refresh(); });
+  row.append(lab, s, b); rows.append(row); sel[a.id] = s;
+}
+function refresh() {
+  out.value = "SOUND PICKS\n" + ACTIONS.map((a) => { const i = +sel[a.id].value; return `${a.id}: ${i + 1}. ${a.variants[i][0]}`; }).join("\n");
+}
+document.getElementById("copy").onclick = async () => {
+  refresh(); out.select();
+  try { await navigator.clipboard.writeText(out.value); } catch { document.execCommand("copy"); }
+  msg.textContent = "Copied!"; setTimeout(() => (msg.textContent = ""), 1500);
+};
+document.getElementById("all").onclick = () => { boot(); ACTIONS.forEach((a, i) => later(i * 900, () => a.variants[+sel[a.id].value][1]())); };
+refresh();
+</script>
+</body>
+</html>

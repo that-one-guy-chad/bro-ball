@@ -1,0 +1,26 @@
+const { chromium } = require("/opt/node22/lib/node_modules/playwright");
+const out = process.argv[2];
+(async () => {
+  const b = await chromium.launch();
+  const p = await b.newPage({ viewport: { width: 960, height: 540 } });
+  const errs = [];
+  p.on("pageerror", (e) => errs.push(String(e)));
+  p.on("console", (m) => { if (m.type() === "error") errs.push(m.text()); });
+  await p.goto("file://" + process.cwd() + "/dist/index.html");
+  await p.waitForTimeout(1800);
+  await p.click("#game");
+  await p.keyboard.press("KeyL");
+  await p.waitForTimeout(300);
+  await p.screenshot({ path: out + "/lobby.png" });
+  await p.keyboard.press("Space");
+  await p.waitForTimeout(500);
+  await p.keyboard.down("KeyD");
+  await p.waitForTimeout(2500);
+  await p.keyboard.up("KeyD");
+  await p.screenshot({ path: out + "/game1.png" });
+  await p.waitForTimeout(6000);
+  await p.screenshot({ path: out + "/game2.png" });
+  const s = await p.evaluate(() => { const st = window.__dunk.state; return { score: st.score, clock: st.clock, q: st.quarter, phase: st.phase }; });
+  console.log(JSON.stringify(s), errs);
+  await b.close();
+})();

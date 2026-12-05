@@ -1,0 +1,31 @@
+<!doctype html><meta charset=utf-8><title>Dunk Fest controller colors mock</title>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel=stylesheet>
+<style>
+body{margin:0;padding:20px;background:#111;color:#ddd;font:14px system-ui}
+h2{margin:28px 0 4px}p{margin:0 0 8px;color:#999}
+.stage{background:linear-gradient(#161a22,#3a4150);border:1px solid #333;padding:24px;max-width:920px;font-family:'Press Start 2P',monospace}
+.row{display:flex;gap:14px;margin-bottom:22px}
+.card{flex:1;background:#10131acc;border:2px solid #596173;height:96px;position:relative;color:#fff;font-size:11px;text-align:center;padding-top:10px;box-sizing:border-box}
+.card i{position:absolute;inset:4px;border:3px solid var(--c)}
+.card b{position:absolute;left:8px;bottom:8px;font-weight:normal;font-size:8px;background:var(--c);color:#10131a;padding:4px 6px}
+.btns{display:flex;gap:14px}
+.btn{flex:1;height:54px;display:flex;align-items:center;justify-content:center;font-size:10px;border:2px solid var(--c);background:#1c212b;color:#fff}
+.btn.on{background:var(--c);color:#10131a}
+.sw{display:inline-block;width:46px;height:20px;margin-right:4px;border:1px solid #555;vertical-align:middle}
+</style>
+<h1>Controller / player colors: red, blue, yellow, green</h1>
+<p>Each option shows player cursor frames (P1 to P4) and the four action buttons (first one shown pressed) on the new charcoal backdrop.</p>
+<div id=root></div>
+<script>
+const OPTS=[
+["Current (reference)","Yellow, teal, pink, green as shipped.",["#ffd23f","#4ef0c8","#ff7ad9","#9dff5c"],["#4ef0c8","#ff9a3c","#ffd23f","#ff7ad9"]],
+["A: Softened primaries","Classic red/blue/yellow/green with the neon taken off. Safest.",["#e5484d","#4f8dff","#f2c230","#3fbf7f"],["#4f8dff","#f2c230","#e5484d","#3fbf7f"]],
+["B: Jersey-matched","Muted and slightly dusty so they sit with Carolina blue, navy and grey. Blue is deeper than the UI accent so P2 never reads as 'selected'.",["#cf4b52","#2f6fd0","#e0b13a","#4fae7b"],["#2f6fd0","#e0b13a","#cf4b52","#4fae7b"]],
+["C: Bright pastel","Lighter, friendlier, higher contrast on charcoal. Closest to the old brightness, but harmonized.",["#ff6b6b","#5aa9ff","#ffd166","#5fd38d"],["#5aa9ff","#ffd166","#ff6b6b","#5fd38d"]],
+["D: Arcade neon, tuned","Keeps the punch of the original but with one consistent saturation and cooler greens/reds.",["#ff5470","#3ec1ff","#ffe14d","#5dff9a"],["#3ec1ff","#ffe14d","#ff5470","#5dff9a"]]];
+const L=["PASS","TURBO","SHOOT","SPECIAL"],root=document.getElementById("root");
+for(const[n,d,p,b]of OPTS){
+root.insertAdjacentHTML("beforeend",`<h2>${n}</h2><p>${p.concat(b.slice(0,0)).map(c=>`<span class=sw style="background:${c}"></span>`).join("")} ${d}</p>
+<div class=stage><div class=row>${p.map((c,i)=>`<div class=card style="--c:${c}">${["FELSY","FLUFF","GOB","HOSS"][i]}<i></i><b>P${i+1}</b></div>`).join("")}</div>
+<div class=btns>${L.map((l,i)=>`<div class="btn${i==2?" on":""}" style="--c:${b[i]}">${l}</div>`).join("")}</div></div>`)}
+</script>

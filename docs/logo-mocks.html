@@ -1,0 +1,367 @@
+<title>Dunk Fest Logo Mocks</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap">
+<style>
+/* Layout: one dark arcade page, five logo cards in a responsive grid, each card a pixel canvas scaled up with no smoothing. */
+:root {
+  --bg: #0d0620;
+  --panel: #170a33;
+  --line: #3a1d6e;
+  --fg: #f4ecff;
+  --dim: #a590d0;
+  --gold: #ffd23f;
+  --pink: #ff2e88;
+  --font-display: "Press Start 2P", "Courier New", monospace;
+  --font-body: "VT323", "Courier New", monospace;
+}
+:root { color-scheme: dark; }
+body { background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 22px; }
+.wrap { max-width: 1100px; margin: 0 auto; padding-inline: 16px; padding-block: 28px 48px; }
+h1 { font-family: var(--font-display); font-size: clamp(16px, 3.4vw, 24px); color: var(--gold); margin: 0 0 10px; line-height: 1.4; text-wrap: balance; }
+.sub { color: var(--dim); margin: 0 0 28px; max-width: 60ch; line-height: 1.2; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr)); gap: 20px; }
+.card { background: var(--panel); border: 2px solid var(--line); display: flex; flex-direction: column; min-width: 0; }
+.card.wide { grid-column: 1 / -1; }
+.stage { padding: 12px; background: #000; border-bottom: 2px solid var(--line); }
+canvas { display: block; width: 100%; height: auto; image-rendering: pixelated; image-rendering: crisp-edges; }
+.meta { padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 6px; }
+.tag { font-family: var(--font-display); font-size: 11px; color: var(--pink); letter-spacing: 1px; }
+.name { font-family: var(--font-display); font-size: 14px; color: var(--fg); line-height: 1.4; }
+.note { color: var(--dim); line-height: 1.15; }
+</style>
+
+<div class="wrap">
+  <h1>DUNK FEST LOGO MOCKS</h1>
+  <p class="sub">Five takes on the main screen logo. All are drawn from pixels in code (5x7 block letters plus a pixel basketball), so whichever you pick ports straight into the canvas menu.</p>
+  <div class="grid" id="grid"></div>
+</div>
+
+<script>
+(function () {
+  // ---- 5x7 pixel font -------------------------------------------------
+  var G = {
+    D: ["11110","10001","10001","10001","10001","10001","11110"],
+    U: ["10001","10001","10001","10001","10001","10001","01110"],
+    N: ["10001","11001","10101","10101","10011","10001","10001"],
+    K: ["10001","10010","10100","11000","10100","10010","10001"],
+    F: ["11111","10000","10000","11110","10000","10000","10000"],
+    E: ["11111","10000","10000","11110","10000","10000","11111"],
+    S: ["01111","10000","10000","01110","00001","00001","11110"],
+    T: ["11111","00100","00100","00100","00100","00100","00100"]
+  };
+
+  function Mask(W, H) { this.W = W; this.H = H; this.d = new Uint8Array(W * H); }
+  Mask.prototype.get = function (x, y) { return x >= 0 && y >= 0 && x < this.W && y < this.H ? this.d[y * this.W + x] : 0; };
+  Mask.prototype.set = function (x, y) { if (x >= 0 && y >= 0 && x < this.W && y < this.H) this.d[y * this.W + x] = 1; };
+
+  function textWidth(str, s, gap) {
+    var w = 0;
+    for (var i = 0; i < str.length; i++) w += (str[i] === " " ? 3 * s : 5 * s) + (i < str.length - 1 ? gap : 0);
+    return w;
+  }
+  // shear > 0 leans the letters right (italic)
+  function putText(m, str, x, y, s, gap, shear) {
+    var cx = x;
+    shear = shear || 0;
+    for (var i = 0; i < str.length; i++) {
+      var ch = str[i];
+      if (ch === " ") { cx += 3 * s + gap; continue; }
+      var g = G[ch];
+      for (var gy = 0; gy < 7; gy++) for (var gx = 0; gx < 5; gx++) {
+        if (g[gy][gx] !== "1") continue;
+        for (var oy = 0; oy < s; oy++) {
+          var row = gy * s + oy;
+          var off = Math.round((7 * s - 1 - row) * shear);
+          for (var ox = 0; ox < s; ox++) m.set(cx + gx * s + ox + off, y + row);
+        }
+      }
+      cx += 5 * s + gap;
+    }
+  }
+  function dilate(m, n) {
+    var o = new Mask(m.W, m.H);
+    for (var y = 0; y < m.H; y++) for (var x = 0; x < m.W; x++) {
+      if (!m.get(x, y)) continue;
+      for (var dy = -n; dy <= n; dy++) for (var dx = -n; dx <= n; dx++) o.set(x + dx, y + dy);
+    }
+    return o;
+  }
+  function edge(m) {
+    var o = new Mask(m.W, m.H);
+    for (var y = 0; y < m.H; y++) for (var x = 0; x < m.W; x++) {
+      if (m.get(x, y) && (!m.get(x - 1, y) || !m.get(x + 1, y) || !m.get(x, y - 1) || !m.get(x, y + 1))) o.set(x, y);
+    }
+    return o;
+  }
+  function paint(ctx, m, fn, ox, oy) {
+    ox = ox || 0; oy = oy || 0;
+    for (var y = 0; y < m.H; y++) for (var x = 0; x < m.W; x++) {
+      if (!m.d[y * m.W + x]) continue;
+      var c = fn(x, y);
+      if (c) { ctx.fillStyle = c; ctx.fillRect(x + ox, y + oy, 1, 1); }
+    }
+  }
+  function extrude(ctx, m, n, col, dx, dy) {
+    for (var i = n; i >= 1; i--) paint(ctx, m, function () { return col; }, dx * i, dy * i);
+  }
+  function band(stops, t) { // stops: [[upTo, color], ...]
+    for (var i = 0; i < stops.length; i++) if (t <= stops[i][0]) return stops[i][1];
+    return stops[stops.length - 1][1];
+  }
+  function line(ctx, x0, y0, x1, y1, col) {
+    var n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)) || 1;
+    ctx.fillStyle = col;
+    for (var i = 0; i <= n; i++) ctx.fillRect(Math.round(x0 + (x1 - x0) * i / n), Math.round(y0 + (y1 - y0) * i / n), 1, 1);
+  }
+  function rect(ctx, x, y, w, h, col) { ctx.fillStyle = col; ctx.fillRect(x, y, w, h); }
+
+  // ---- pixel basketball -----------------------------------------------
+  function ball(ctx, cx, cy, r, opt) {
+    opt = opt || {};
+    var base = opt.base || "#ff8a1f", dark = "#c4500d", hi = "#ffc470", ink = "#2b1205";
+    for (var y = Math.floor(cy - r - 1); y <= Math.ceil(cy + r + 1); y++) for (var x = Math.floor(cx - r - 1); x <= Math.ceil(cx + r + 1); x++) {
+      var dx = x + 0.5 - cx, dy = y + 0.5 - cy, d = Math.sqrt(dx * dx + dy * dy);
+      if (d > r) continue;
+      var col = base;
+      if (dx * 0.6 + dy * 0.8 > r * 0.42) col = dark;
+      if (dx * -0.6 + dy * -0.8 > r * 0.62) col = hi;
+      var seam = Math.abs(dx) < 0.7 || Math.abs(dy) < 0.7;
+      var R = r * 1.25, off = r * 1.7;
+      if (Math.abs(Math.sqrt((dx + off) * (dx + off) + dy * dy) - R) < 0.7) seam = true;
+      if (Math.abs(Math.sqrt((dx - off) * (dx - off) + dy * dy) - R) < 0.7) seam = true;
+      if (seam || d > r - 1) col = ink;
+      ctx.fillStyle = col; ctx.fillRect(x, y, 1, 1);
+    }
+  }
+  function ballOutline(ctx, cx, cy, r, col, glowCol) {
+    var pts = [];
+    for (var y = Math.floor(cy - r - 1); y <= Math.ceil(cy + r + 1); y++) for (var x = Math.floor(cx - r - 1); x <= Math.ceil(cx + r + 1); x++) {
+      var dx = x + 0.5 - cx, dy = y + 0.5 - cy, d = Math.sqrt(dx * dx + dy * dy);
+      if (d > r) continue;
+      var seam = Math.abs(dx) < 0.6 || Math.abs(dy) < 0.6;
+      var R = r * 1.25, off = r * 1.7;
+      if (Math.abs(Math.sqrt((dx + off) * (dx + off) + dy * dy) - R) < 0.6) seam = true;
+      if (Math.abs(Math.sqrt((dx - off) * (dx - off) + dy * dy) - R) < 0.6) seam = true;
+      if (seam || d > r - 1) pts.push([x, y]);
+    }
+    glowPts(ctx, pts, col, glowCol);
+  }
+  function glowPts(ctx, pts, col, glowCol) {
+    ctx.fillStyle = glowCol;
+    ctx.globalAlpha = 0.1; pts.forEach(function (p) { ctx.fillRect(p[0] - 2, p[1] - 2, 5, 5); });
+    ctx.globalAlpha = 0.22; pts.forEach(function (p) { ctx.fillRect(p[0] - 1, p[1] - 1, 3, 3); });
+    ctx.globalAlpha = 1; ctx.fillStyle = col;
+    pts.forEach(function (p) { ctx.fillRect(p[0], p[1], 1, 1); });
+  }
+  function sparkle(ctx, x, y, col) {
+    rect(ctx, x, y, 1, 1, "#fff");
+    rect(ctx, x - 1, y, 3, 1, col); rect(ctx, x, y - 1, 1, 3, col);
+    rect(ctx, x - 2, y, 1, 1, col); rect(ctx, x + 2, y, 1, 1, col); rect(ctx, x, y - 2, 1, 1, col); rect(ctx, x, y + 2, 1, 1, col);
+    rect(ctx, x, y, 1, 1, "#fff");
+  }
+  function stars(ctx, W, H, n, seed, maxY) {
+    var s = seed;
+    function rnd() { s = (s * 9301 + 49297) % 233280; return s / 233280; }
+    for (var i = 0; i < n; i++) rect(ctx, Math.floor(rnd() * W), Math.floor(rnd() * maxY), 1, 1, rnd() > 0.5 ? "#8e7bd0" : "#5a3f9c");
+  }
+
+  // ---- logos ------------------------------------------------------------
+  var logos = [];
+
+  // 1. Sunset Chrome
+  logos.push({
+    tag: "MOCK 1", name: "SUNSET CHROME", W: 240, H: 100,
+    note: "Striped retro sun, chrome-banded letters with a purple extrude, grid floor. Ball sits on the court. The classic 1984 poster look.",
+    draw: function (ctx, W, H) {
+      rect(ctx, 0, 0, W, H, "#1b0836");
+      for (var y = 0; y < 80; y += 8) rect(ctx, 0, y, W, 8, y < 40 ? "#1b0836" : (y < 60 ? "#2a0d4d" : "#3c1163"));
+      stars(ctx, W, H, 40, 7, 40);
+      var sx = 120, sy = 44, sr = 34;
+      for (var y = sy - sr; y <= sy + sr; y++) for (var x = sx - sr; x <= sx + sr; x++) {
+        var dx = x + 0.5 - sx, dy = y + 0.5 - sy;
+        if (dx * dx + dy * dy > sr * sr) continue;
+        var t = (y - (sy - sr)) / (2 * sr);
+        if (t > 0.5 && (y % 5) < Math.floor((t - 0.5) * 11)) continue;
+        rect(ctx, x, y, 1, 1, band([[0.3, "#ffe14a"], [0.5, "#ffb02e"], [0.7, "#ff7a1a"], [0.85, "#ff3d6e"], [1, "#d11a8c"]], t));
+      }
+      // floor
+      rect(ctx, 0, 79, W, 21, "#12052b");
+      [79, 82, 86, 91, 97].forEach(function (y) { rect(ctx, 0, y, W, 1, "#ff2e88"); });
+      for (var k = -10; k <= 10; k++) line(ctx, 120 + k * 3, 79, 120 + k * 17, 99, "#b0227a");
+      // text
+      var m = new Mask(W, H), s = 4, tw = textWidth("DUNK FEST", s, s), tx = Math.round((W - tw) / 2), ty = 30;
+      putText(m, "DUNK FEST", tx, ty, s, s, 0);
+      paint(ctx, dilate(m, 1), function () { return "#12052b"; }, 2, 2);
+      extrude(ctx, m, 3, "#5a1fa8", 1, 1);
+      paint(ctx, dilate(m, 0), function (x, y) {
+        var t = (y - ty) / (7 * s);
+        return band([[0.14, "#ffffff"], [0.3, "#c6f6ff"], [0.44, "#6fd8ff"], [0.52, "#3b6fd0"], [0.66, "#ffe14a"], [0.8, "#ffb02e"], [0.92, "#ff7a1a"], [1, "#ff3d6e"]], t);
+      });
+      // ball + shadow
+      rect(ctx, 192, 94, 22, 2, "#000");
+      ball(ctx, 203, 86, 8);
+      sparkle(ctx, 30, 20, "#6fd8ff"); sparkle(ctx, 214, 24, "#ffe14a");
+    }
+  });
+
+  // 2. Marquee (animated bulbs)
+  logos.push({
+    tag: "MOCK 2", name: "ARCADE MARQUEE", W: 200, H: 100, animate: true,
+    note: "Stacked wordmark in a theater-bulb frame with chasing lights. The big ball fills the empty space beside the short lines.",
+    draw: function (ctx, W, H, t) {
+      rect(ctx, 0, 0, W, H, "#14062e");
+      var phase = Math.floor((t || 0) / 280) % 3;
+      var i = 0;
+      function bulb(x, y) {
+        var on = (i++ % 3) === phase;
+        rect(ctx, x, y, 3, 3, on ? "#fff3b0" : "#6a4a10");
+        if (on) { rect(ctx, x - 1, y, 5, 3, "#ffd23f"); rect(ctx, x, y - 1, 3, 5, "#ffd23f"); rect(ctx, x, y, 3, 3, "#fffbe0"); }
+      }
+      rect(ctx, 2, 2, W - 4, H - 4, "#2a0f55");
+      rect(ctx, 6, 6, W - 12, H - 12, "#14062e");
+      for (var x = 3; x < W - 3; x += 6) bulb(x, 2);
+      for (var y = 8; y < H - 3; y += 6) bulb(W - 6, y);
+      for (var x = W - 9; x >= 3; x -= 6) bulb(x, H - 5);
+      for (var y = H - 11; y >= 8; y -= 6) bulb(3, y);
+      var s = 5;
+      function word(str, y, fill, hi, shade) {
+        var m = new Mask(W, H);
+        putText(m, str, 22, y, s, s, 0);
+        extrude(ctx, m, 3, shade, 1, 1);
+        paint(ctx, m, function (px, py) { return py - y < 5 ? hi : fill; });
+      }
+      word("DUNK", 12, "#ff2e88", "#ff9ccb", "#19d6ff");
+      word("FEST", 53, "#ffd23f", "#fff3b0", "#ff2e88");
+      rect(ctx, 154, 78, 30, 3, "#000");
+      ball(ctx, 168, 52, 21);
+      sparkle(ctx, 150, 26, "#19d6ff"); sparkle(ctx, 187, 28, "#ff9ccb");
+    }
+  });
+
+  // 3. Hoop
+  logos.push({
+    tag: "MOCK 3", name: "THROUGH THE NET", W: 240, H: 110,
+    note: "The ball drops through a rim and net over the wordmark. Reads as a dunk at a glance. Hardwood strip along the bottom.",
+    draw: function (ctx, W, H) {
+      rect(ctx, 0, 0, W, H, "#0e0a2c");
+      stars(ctx, W, H, 36, 21, 50);
+      // floor
+      for (var y = 96; y < H; y++) rect(ctx, 0, y, W, 1, ((y - 96) % 4 === 0) ? "#8a4a1c" : "#b06a2c");
+      rect(ctx, 0, 94, W, 2, "#ffd23f");
+      var cx = 120, ry = 28, rx = 22;
+      // streaks above ball
+      [[112, 0, 7], [116, 0, 3], [120, 0, 9], [124, 0, 4], [128, 0, 7]].forEach(function (s) { rect(ctx, s[0], s[1], 1, s[2], "#8fa8ff"); });
+      // rim back half
+      function rim(front) {
+        for (var a = 0; a < 360; a += 1) {
+          var ang = a * Math.PI / 180, px = Math.round(cx + Math.cos(ang) * rx), py = Math.round(ry + Math.sin(ang) * 5);
+          var isFront = Math.sin(ang) >= 0;
+          if (isFront === front) { rect(ctx, px, py, 1, 1, "#ff4a1c"); if (front) rect(ctx, px, py + 1, 1, 1, "#a82008"); }
+        }
+      }
+      rim(false);
+      ball(ctx, cx, 21, 12);
+      // net
+      var top = ry + 3, bot = ry + 20;
+      for (var i = 0; i <= 6; i++) {
+        var x0 = cx - rx + i * (2 * rx / 6), x1 = cx - 12 + i * (24 / 6);
+        line(ctx, x0, top, x1, bot, "#ffffff");
+      }
+      for (var i = 0; i <= 6; i++) {
+        var x0 = cx - rx + i * (2 * rx / 6), x1 = cx + 12 - i * (24 / 6);
+        line(ctx, x0, top, x1, bot, "#c9d6ff");
+      }
+      for (var yy = top + 4; yy < bot; yy += 5) {
+        var f = (yy - top) / (bot - top), hw = rx - (rx - 12) * f;
+        rect(ctx, Math.round(cx - hw), yy, Math.round(hw * 2), 1, "#9fb2ee");
+      }
+      rim(true);
+      // text
+      var m = new Mask(W, H), s = 4, tw = textWidth("DUNK FEST", s, s), tx = Math.round((W - tw) / 2), ty = 60;
+      putText(m, "DUNK FEST", tx, ty, s, s, 0);
+      extrude(ctx, m, 3, "#7a1020", 1, 1);
+      paint(ctx, m, function (x, y) {
+        var t = (y - ty) / (7 * s);
+        return band([[0.18, "#ffffff"], [0.5, "#fff0a0"], [0.78, "#ffc23a"], [1, "#ff7a1a"]], t);
+      });
+    }
+  });
+
+  // 4. Neon
+  logos.push({
+    tag: "MOCK 4", name: "NEON TUBE", W: 240, H: 100,
+    note: "Outline-only letters lit like a bar sign, cyan and pink, with a neon ball floating above and double underline.",
+    draw: function (ctx, W, H) {
+      rect(ctx, 0, 0, W, H, "#09040f");
+      // faint brick wall
+      for (var y = 0; y < H; y += 6) {
+        for (var x = ((y / 6) % 2) * 8; x < W; x += 16) rect(ctx, x, y, 15, 5, "#120819");
+      }
+      var s = 4, ty = 40, tx = Math.round((W - textWidth("DUNK FEST", s, s)) / 2);
+      var dw = textWidth("DUNK ", s, s);
+      var m1 = new Mask(W, H), m2 = new Mask(W, H);
+      putText(m1, "DUNK", tx, ty, s, s, 0);
+      putText(m2, "FEST", tx + dw, ty, s, s, 0);
+      [[m1, "#8ff6ff", "#19d6ff"], [m2, "#ffa1d0", "#ff2e88"]].forEach(function (p) {
+        var e = edge(p[0]), pts = [];
+        for (var y = 0; y < H; y++) for (var x = 0; x < W; x++) if (e.get(x, y)) pts.push([x, y]);
+        glowPts(ctx, pts, p[1], p[2]);
+      });
+      ballOutline(ctx, 120, 17, 13, "#ffc470", "#ff8a1f");
+      // underline tubes
+      var u1 = [], u2 = [];
+      for (var x = 38; x < W - 38; x++) { u1.push([x, 80]); u2.push([x, 85]); }
+      glowPts(ctx, u1, "#8ff6ff", "#19d6ff");
+      glowPts(ctx, u2, "#ffa1d0", "#ff2e88");
+    }
+  });
+
+  // 5. Slant
+  logos.push({
+    tag: "MOCK 5", name: "FAST BREAK", W: 300, H: 90,
+    note: "Italic block letters with a thick outline and red-to-gold bands, ball flying in with speed lines. Loud and sporty, the most Saturday-morning cartoon of the five.",
+    draw: function (ctx, W, H) {
+      rect(ctx, 0, 0, W, H, "#10082a");
+      for (var y = 0; y < H; y += 3) rect(ctx, 0, y, W, 1, "#150a33");
+      // speed lines
+      [[4, 24, 30], [10, 34, 24], [0, 44, 34], [8, 54, 26], [14, 62, 18]].forEach(function (l) { rect(ctx, l[0], l[1], l[2], 1, "#7a63c4"); });
+      var s = 4, ty = 32, gap = s, str = "DUNK FEST";
+      var tx = 80;
+      var m = new Mask(W, H);
+      putText(m, str, tx, ty, s, gap, 0.25);
+      var o = dilate(m, 1);
+      extrude(ctx, o, 4, "#d11a3c", 1, 1);
+      paint(ctx, o, function () { return "#ffffff"; });
+      paint(ctx, m, function (x, y) {
+        var t = (y - ty) / (7 * s);
+        return band([[0.1, "#ffffff"], [0.3, "#ffe14a"], [0.55, "#ffa21f"], [0.8, "#ff4a1c"], [1, "#d11a3c"]], t);
+      });
+      // ball with trail
+      [[58, 26], [50, 24], [42, 22]].forEach(function (p, i) { ctx.globalAlpha = 0.2 + i * 0.1; ball(ctx, p[0] - 6, p[1] + 18, 15 - (2 - i) * 2); });
+      ctx.globalAlpha = 1;
+      ball(ctx, 52, 44, 19);
+      sparkle(ctx, 78, 12, "#ffe14a"); sparkle(ctx, 280, 14, "#ff9ccb");
+    }
+  });
+
+  // ---- render -----------------------------------------------------------
+  var grid = document.getElementById("grid");
+  var animated = [];
+  logos.forEach(function (L, idx) {
+    var card = document.createElement("div");
+    card.className = "card" + (idx === 4 ? " wide" : "");
+    card.innerHTML = '<div class="stage"><canvas width="' + L.W + '" height="' + L.H + '" aria-label="' + L.name + ' logo"></canvas></div>' +
+      '<div class="meta"><div class="tag">' + L.tag + '</div><div class="name">' + L.name + '</div><div class="note">' + L.note + '</div></div>';
+    grid.appendChild(card);
+    var c = card.querySelector("canvas"), ctx = c.getContext("2d");
+    ctx.imageSmoothingEnabled = false;
+    L.draw(ctx, L.W, L.H, 0);
+    if (L.animate) animated.push({ L: L, ctx: ctx });
+  });
+  if (animated.length && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    setInterval(function () {
+      var t = Date.now();
+      animated.forEach(function (a) { a.L.draw(a.ctx, a.L.W, a.L.H, t); });
+    }, 280);
+  }
+})();
+</script>
