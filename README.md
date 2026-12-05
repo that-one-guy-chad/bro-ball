@@ -6,6 +6,8 @@ No art files for the players: bodies, faces, hair and kits are drawn in code, so
 
 It ships with one friend group's roster, teams and court logo. Fork it and make it yours: see [Make it yours](#make-it-yours).
 
+## [▶ Play the demo: thehinesfam.com/broball](https://thehinesfam.com/broball/)
+
 ![Tip-off between two teams](renders/tip-off.png)
 
 ## Screenshots
