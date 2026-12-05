@@ -12,7 +12,7 @@ It ships with one friend group's roster, teams and court logo. Fork it and make 
 
 ## Screenshots
 
-<img src="renders/home.png" alt="Home menu" width="32%"> <img src="renders/player-select.png" alt="Player select with four join cards" width="32%"> <img src="renders/edit-player-ratings.png" alt="Edit player screen on the ratings tab" width="32%">
+<img src="renders/home.png" alt="Home menu" width="32%"> <img src="renders/player-select-4p.png" alt="Player select with four join cards" width="32%"> <img src="renders/edit-player-ratings.png" alt="Edit player screen on the ratings tab" width="32%">
 
 Every dunk has its own animation. The Windmill and the Sky Glide:
 
